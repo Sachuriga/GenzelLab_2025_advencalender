@@ -11,6 +11,7 @@ from textwrap import wrap
 # --- Configuration ---
 CURRENT_YEAR = 2025
 FIXED_NAME_24 = "Sachuriga"  # Secretly fixed to Day 24
+NEW_INTERN_NAME = "New intern ?"  # Never assigned to Day 1
 # 👇 PASTE YOUR GITHUB LINK HERE 👇
 DATA_URL = "https://github.com/Sachuriga/GenzelLab_2025_advencalender/blob/668948fdec3560bc3b416a314e0f014f57380d45/name%20list_names.xlsx?raw=true"
 
@@ -105,8 +106,6 @@ def load_data_from_github(url):
 
 def allocate_names(names_list):
     filtered_names = [str(name).strip() for name in names_list if str(name).lower().strip() != FIXED_NAME_24.lower()]
-    
-    # 24 random slots + extra day 8 logic
     random_bags = [{'day': i, 'assigned': []} for i in range(1, 24)]
     random_bags.append({'day': 8, 'assigned': []})
     
@@ -114,10 +113,6 @@ def allocate_names(names_list):
     total_people = len(filtered_names)
     random.shuffle(filtered_names)
 
-    # GUARDRAIL: NO 'new_intern?' ON DAY 1
-    if len(filtered_names) > 1 and filtered_names[0].lower() == "New intern ?":
-        filtered_names[0], filtered_names[-1] = filtered_names[-1], filtered_names[0]
-    
     if total_people < total_random_bags:
         for i in range(total_people):
             random_bags[i]['assigned'].append(filtered_names[i])
@@ -137,69 +132,18 @@ def allocate_names(names_list):
             target_bag_index = bag_indices[i % total_random_bags]
             random_bags[target_bag_index]['assigned'].append(person)
 
-    bag_24 = {'day': 24, 'assigned': [FIXED_NAME_24]}
-    all_bags = random_bags + [bag_24]
-    all_bags.sort(key=lambda x: x['day'])
-    
-    return all_bags
-
-# --- Helper Functions ---
-
-def get_pickup_date(day, year):
-    date_obj = datetime.date(year, 12, day)
-    weekday = date_obj.weekday() # 0=Mon, 5=Sat, 6=Sun
-    
-    pickup_msg = ""
-    if weekday == 5: # Saturday
-        pickup_date = date_obj - datetime.timedelta(days=1)
-        pickup_msg = f"Friday, Dec {pickup_date.day}"
-    elif weekday == 6: # Sunday
-        pickup_date = date_obj + datetime.timedelta(days=1)
-        pickup_msg = f"Monday, Dec {pickup_date.day}"
-    else:
-        pickup_msg = f"{date_obj.strftime('%A')}, Dec {day}"
-    return pickup_msg
-
-@st.cache_data(ttl=600)
-def load_data_from_github(url):
-    try:
-        response = requests.get(url)
-        response.raise_for_status()
-        return pd.read_excel(io.BytesIO(response.content), header=None)
-    except Exception as e:
-        return None
-
-def allocate_names(names_list):
-    # (Same allocation logic as before - ensure this is in your code)
-    filtered_names = [str(name).strip() for name in names_list if str(name).lower().strip() != FIXED_NAME_24.lower()]
-    random_bags = [{'day': i, 'assigned': []} for i in range(1, 24)]
-    random_bags.append({'day': 8, 'assigned': []})
-    
-    total_random_bags = 24
-    total_people = len(filtered_names)
-    random.shuffle(filtered_names)
-
-    if len(filtered_names) > 1 and filtered_names[0].lower() == "New intern ?":
-        filtered_names[0], filtered_names[-1] = filtered_names[-1], filtered_names[0]
-    
-    if total_people < total_random_bags:
-        for i in range(total_people):
-            random_bags[i]['assigned'].append(filtered_names[i])
-        remaining_bags_indices = list(range(total_people, total_random_bags))
-        name_index = 0
-        random.shuffle(filtered_names)
-        for bag_idx in remaining_bags_indices:
-            random_bags[bag_idx]['assigned'].append(filtered_names[name_index])
-            name_index = (name_index + 1) % total_people
-    else:
-        for i in range(total_random_bags):
-            random_bags[i]['assigned'].append(filtered_names[i])
-        remaining_people = filtered_names[total_random_bags:]
-        bag_indices = list(range(total_random_bags))
-        random.shuffle(bag_indices)
-        for i, person in enumerate(remaining_people):
-            target_bag_index = bag_indices[i % total_random_bags]
-            random_bags[target_bag_index]['assigned'].append(person)
+    # The new intern never gets day 1: swap with someone from another bag
+    day_1 = random_bags[0]['assigned']
+    for i, name in enumerate(day_1):
+        if name.lower() == NEW_INTERN_NAME.lower():
+            other_bags = [
+                bag['assigned'] for bag in random_bags[1:]
+                if bag['assigned'] and name not in bag['assigned']
+            ]
+            if other_bags:
+                other = random.choice(other_bags)
+                k = random.randrange(len(other))
+                day_1[i], other[k] = other[k], day_1[i]
 
     bag_24 = {'day': 24, 'assigned': [FIXED_NAME_24]}
     all_bags = random_bags + [bag_24]
